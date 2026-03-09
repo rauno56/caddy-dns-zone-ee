@@ -1,76 +1,56 @@
-package template
+package zoneee
 
 import (
-	"fmt"
-
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
-	libdnstemplate "github.com/libdns/template"
 )
 
-// Provider lets Caddy read and manipulate DNS records hosted by this DNS provider.
-type Provider struct{ *libdnstemplate.Provider }
-
 func init() {
-	caddy.RegisterModule(Provider{})
+	caddy.RegisterModule(Module{})
+}
+
+// Module wraps Provider as a Caddy module for use with the Caddy DNS challenge.
+type Module struct {
+	Provider
 }
 
 // CaddyModule returns the Caddy module information.
-func (Provider) CaddyModule() caddy.ModuleInfo {
+func (Module) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "dns.providers.template",
-		New: func() caddy.Module { return &Provider{new(libdnstemplate.Provider)} },
+		ID:  "dns.providers.zone_ee",
+		New: func() caddy.Module { return new(Module) },
 	}
 }
 
-// TODO: This is just an example. Useful to allow env variable placeholders; update accordingly.
-// Provision sets up the module. Implements caddy.Provisioner.
-func (p *Provider) Provision(ctx caddy.Context) error {
-	p.Provider.APIToken = caddy.NewReplacer().ReplaceAll(p.Provider.APIToken, "")
-	return fmt.Errorf("TODO: not implemented")
-}
-
-// TODO: This is just an example. Update accordingly.
-// UnmarshalCaddyfile sets up the DNS provider from Caddyfile tokens. Syntax:
+// UnmarshalCaddyfile parses the Caddyfile configuration for the Zone.ee DNS provider.
 //
-// providername [<api_token>] {
-//     api_token <api_token>
-// }
+// Syntax:
 //
-// **THIS IS JUST AN EXAMPLE AND NEEDS TO BE CUSTOMIZED.**
-func (p *Provider) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
+//	zone_ee {
+//	    username <username>
+//	    api_key  <api_key>
+//	}
+func (m *Module) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 	for d.Next() {
-		if d.NextArg() {
-			p.Provider.APIToken = d.Val()
-		}
-		if d.NextArg() {
-			return d.ArgErr()
-		}
 		for nesting := d.Nesting(); d.NextBlock(nesting); {
 			switch d.Val() {
-			case "api_token":
-				if p.Provider.APIToken != "" {
-					return d.Err("API token already set")
-				}
-				if d.NextArg() {
-					p.Provider.APIToken = d.Val()
-				}
-				if d.NextArg() {
+			case "username":
+				if !d.NextArg() {
 					return d.ArgErr()
 				}
+				m.Username = d.Val()
+			case "api_key":
+				if !d.NextArg() {
+					return d.ArgErr()
+				}
+				m.APIKey = d.Val()
 			default:
-				return d.Errf("unrecognized subdirective '%s'", d.Val())
+				return d.Errf("unrecognized directive: %s", d.Val())
 			}
 		}
-	}
-	if p.Provider.APIToken == "" {
-		return d.Err("missing API token")
 	}
 	return nil
 }
 
-// Interface guards
-var (
-	_ caddyfile.Unmarshaler = (*Provider)(nil)
-	_ caddy.Provisioner     = (*Provider)(nil)
-)
+// Compile-time interface check.
+var _ caddyfile.Unmarshaler = (*Module)(nil)
